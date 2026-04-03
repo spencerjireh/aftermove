@@ -27,8 +27,7 @@ export const registerIoIpc = ({
   )
   ipcMain.handle(
     IPC_CHANNELS.ioImportFen,
-    async (_event, fen: string, mode?: unknown) =>
-      importExportService.importFen(fen, mode as never)
+    async (_event, fen: string) => importExportService.importFen(fen)
   )
   ipcMain.handle(
     IPC_CHANNELS.ioExportPositionToFen,

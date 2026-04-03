@@ -3,11 +3,9 @@ import type {
   ApplyMoveRequest,
   ApplyMoveResult,
   CreateGameInput,
-  GameMode,
   ListGamesQuery,
   LoadGameInput,
-  PaginatedGamesResult,
-  SaveGameInput
+  PaginatedGamesResult
 } from '@shared/types/game'
 import type { AppSettings, SettingsUpdate } from '@shared/types/settings'
 import type {
@@ -52,7 +50,7 @@ export type DesktopApi = {
     get: (gameId: string) => Promise<ActiveGame | null>
     exportPgn: (gameId: string) => Promise<string>
     exportFen: (gameId: string) => Promise<string>
-    save: (input: SaveGameInput) => Promise<{ id: string }>
+    save: (gameId: string) => Promise<{ id: string }>
   }
   engine: {
     analyzePosition: (
@@ -79,7 +77,7 @@ export type DesktopApi = {
   io: {
     importPgnFiles: () => Promise<ImportJobResult>
     exportGameToPgn: (gameId: string) => Promise<void>
-    importFen: (fen: string, mode?: GameMode) => Promise<ImportedPositionResult>
+    importFen: (fen: string) => Promise<ImportedPositionResult>
     exportPositionToFen: (gameId: string) => Promise<string>
   }
   settings: {

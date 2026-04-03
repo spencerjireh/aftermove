@@ -345,7 +345,11 @@ export class ChessService {
       return
     }
 
-    const elapsed = Date.now() - session.lastMoveStartedAt
+    const now = Date.now()
+    const elapsed = now - session.lastMoveStartedAt
+    session.lastMoveStartedAt = now
+    session.clocks.runningSince = new Date(now).toISOString()
+
     if (session.chess.turn() === 'w') {
       session.clocks.whiteMsRemaining = Math.max(
         0,

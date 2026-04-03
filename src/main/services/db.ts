@@ -105,6 +105,7 @@ const migrations = [
 let database: Database.Database | null = null
 
 export const initializeDatabase = (db: Database.Database) => {
+  db.pragma('foreign_keys = ON')
   migrate(db)
   return db
 }

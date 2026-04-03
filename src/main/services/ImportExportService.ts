@@ -12,7 +12,6 @@ import type {
   ImportJobResult,
   ImportedPositionResult
 } from '@shared/types/library'
-import type { GameMode } from '@shared/types/game'
 
 type DialogLike = Pick<typeof dialog, 'showOpenDialog' | 'showSaveDialog'>
 type ReadFileLike = typeof readFile
@@ -66,15 +65,7 @@ export class ImportExportService {
           const chess = new Chess()
           const reconstructedPgn = this.serializeParsedGame(parsedGame)
           chess.loadPgn(reconstructedPgn)
-          const existing = this.gameLibraryService
-            .listGames({
-              search: undefined,
-              mode: 'ALL',
-              result: 'ALL',
-              source: 'ALL',
-              reviewed: 'ALL'
-            })
-            .items.find((item) => item.pgn === chess.pgn())
+          const existing = this.gameLibraryService.getGameByPgn(chess.pgn())
 
           const detectedOpening = detectOpeningFromPgn(chess.pgn())
 
@@ -135,11 +126,7 @@ export class ImportExportService {
     })
   }
 
-  async importFen(
-    fen: string,
-    mode: GameMode = 'ANALYSIS'
-  ): Promise<ImportedPositionResult> {
-    void mode
+  async importFen(fen: string): Promise<ImportedPositionResult> {
     const chess = new Chess(fen)
     return { fen: chess.fen() }
   }

@@ -1,9 +1,5 @@
 import { Chess } from 'chess.js'
-import type {
-  ActiveGame,
-  BoardSquareState,
-  SaveGameInput
-} from '@shared/types/game'
+import type { ActiveGame, BoardSquareState } from '@shared/types/game'
 import type { EngineAnalysisResult } from '@shared/types/engine'
 
 export type AnalysisPosition = {
@@ -100,19 +96,3 @@ export const evalPercent = (analysis: EngineAnalysisResult | null) => {
   const clamped = Math.max(-600, Math.min(600, raw))
   return 50 + clamped / 12
 }
-
-export const toSaveInput = (game: ActiveGame): SaveGameInput => ({
-  mode: game.mode,
-  source: game.source,
-  userColor: game.userColor,
-  result: game.status.result,
-  startFen: null,
-  finalFen: game.fen,
-  pgn: game.pgn,
-  whiteName: game.metadata.whiteName,
-  blackName: game.metadata.blackName,
-  openingName: game.metadata.openingName,
-  timeControl: game.metadata.timeControl,
-  termination: game.status.reason,
-  playedAt: new Date().toISOString()
-})

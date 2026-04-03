@@ -7,21 +7,30 @@ import { detectTurningPoints } from '@main/review/detectTurningPoints'
 import { getDb } from '@main/services/db'
 import type { EngineService } from '@main/services/EngineService'
 import type { GameLibraryService } from '@main/services/GameLibraryService'
+import type { EngineScore } from '@shared/types/engine'
 import type {
   ReviewArtifact,
   ReviewedMove,
   GenerateReviewInput
 } from '@shared/types/review'
 
-const scoreToWhiteCp = (score: {
-  type: 'cp' | 'mate'
-  value: number
-  perspective: 'WHITE' | 'BLACK' | 'SIDE_TO_MOVE'
-}) => {
-  if (score.type === 'mate') {
-    return score.value > 0 ? 100000 : -100000
+const scoreToWhiteCp = (fen: string, score: EngineScore) => {
+  const signedValue =
+    score.type === 'mate'
+      ? score.value > 0
+        ? 100000
+        : -100000
+      : score.value
+
+  if (score.perspective === 'WHITE') {
+    return signedValue
   }
-  return score.value
+
+  if (score.perspective === 'BLACK') {
+    return -signedValue
+  }
+
+  return fen.split(' ')[1] === 'b' ? -signedValue : signedValue
 }
 
 export class ReviewService {
@@ -49,43 +58,54 @@ export class ReviewService {
       detectOpeningFromPgn(gameRecord.pgn, gameRecord.startFen)?.name ??
       gameRecord.openingName
 
-    for (const move of moves) {
-      const fenBefore = replay.fen()
-      const before = await this.engineService.analyzePosition({
-        fen: fenBefore,
+    if (moves.length > 0) {
+      let before = await this.engineService.analyzePosition({
+        fen: replay.fen(),
         depth: analysisDepth
       })
 
-      const bestMoveSan = before.bestMoveUci
-        ? this.bestMoveToSan(fenBefore, before.bestMoveUci)
-        : null
+      for (const move of moves) {
+        const fenBefore = replay.fen()
+        const bestMoveSan = before.bestMoveUci
+          ? this.bestMoveToSan(fenBefore, before.bestMoveUci)
+          : null
 
-      replay.move(move)
-      const fenAfter = replay.fen()
-      openingName = detectOpeningFromPgn(replay.pgn(), gameRecord.startFen)?.name ?? openingName
-      const after = await this.engineService.analyzePosition({
-        fen: fenAfter,
-        depth: analysisDepth
-      })
+        replay.move(move)
+        const fenAfter = replay.fen()
+        openingName =
+          detectOpeningFromPgn(replay.pgn(), gameRecord.startFen)?.name ??
+          openingName
+        const after = await this.engineService.analyzePosition({
+          fen: fenAfter,
+          depth: analysisDepth
+        })
 
-      const swing = scoreToWhiteCp(after.score) - scoreToWhiteCp(before.score)
-      reviewedMoves.push({
-        ply: reviewedMoves.length + 1,
-        san: move.san,
-        uci: `${move.from}${move.to}${move.promotion ?? ''}`,
-        fenBefore,
-        fenAfter,
-        playedBy: move.color === 'w' ? 'WHITE' : 'BLACK',
-        evalBefore: before.score,
-        evalAfter: after.score,
-        bestMoveUci: before.bestMoveUci ?? null,
-        bestMoveSan,
-        bestLine: before.pv,
-        category: classifyMove(swing),
-        swing,
-        isTurningPoint: false,
-        openingNameAtMove: openingName
-      })
+        const swing =
+          scoreToWhiteCp(fenAfter, after.score) -
+          scoreToWhiteCp(fenBefore, before.score)
+        const loss =
+          move.color === 'w' ? Math.max(0, -swing) : Math.max(0, swing)
+
+        reviewedMoves.push({
+          ply: reviewedMoves.length + 1,
+          san: move.san,
+          uci: `${move.from}${move.to}${move.promotion ?? ''}`,
+          fenBefore,
+          fenAfter,
+          playedBy: move.color === 'w' ? 'WHITE' : 'BLACK',
+          evalBefore: before.score,
+          evalAfter: after.score,
+          bestMoveUci: before.bestMoveUci ?? null,
+          bestMoveSan,
+          bestLine: before.pv,
+          category: classifyMove(loss),
+          swing,
+          isTurningPoint: false,
+          openingNameAtMove: openingName
+        })
+
+        before = after
+      }
     }
 
     const turningPoints = detectTurningPoints(reviewedMoves)

@@ -136,6 +136,11 @@ export class GameLibraryService {
     return row ? mapGameRow(row as Record<string, unknown>) : null
   }
 
+  getGameByPgn(pgn: string): SavedGameRecord | null {
+    const row = this.db.prepare('SELECT * FROM games WHERE pgn = ?').get(pgn)
+    return row ? mapGameRow(row as Record<string, unknown>) : null
+  }
+
   getGameWithReview(gameId: string): GameWithReview | null {
     const game = this.getGame(gameId)
     if (!game) {

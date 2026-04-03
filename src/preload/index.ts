@@ -18,7 +18,7 @@ const desktopApi: DesktopApi = {
       ipcRenderer.invoke(IPC_CHANNELS.gameExportPgn, gameId),
     exportFen: (gameId) =>
       ipcRenderer.invoke(IPC_CHANNELS.gameExportFen, gameId),
-    save: (input) => ipcRenderer.invoke(IPC_CHANNELS.gameSave, input)
+    save: (gameId) => ipcRenderer.invoke(IPC_CHANNELS.gameSave, gameId)
   },
   engine: {
     analyzePosition: (input) =>
@@ -51,8 +51,7 @@ const desktopApi: DesktopApi = {
     importPgnFiles: () => ipcRenderer.invoke(IPC_CHANNELS.ioImportPgnFiles),
     exportGameToPgn: (gameId) =>
       ipcRenderer.invoke(IPC_CHANNELS.ioExportGameToPgn, gameId),
-    importFen: (fen, mode) =>
-      ipcRenderer.invoke(IPC_CHANNELS.ioImportFen, fen, mode),
+    importFen: (fen) => ipcRenderer.invoke(IPC_CHANNELS.ioImportFen, fen),
     exportPositionToFen: (gameId) =>
       ipcRenderer.invoke(IPC_CHANNELS.ioExportPositionToFen, gameId)
   },

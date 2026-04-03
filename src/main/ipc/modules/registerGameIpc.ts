@@ -58,8 +58,11 @@ export const registerGameIpc = (services: ServiceContainer) => {
   ipcMain.handle(IPC_CHANNELS.gameExportFen, async (_event, gameId: string) =>
     chessService.exportFen(gameId)
   )
-  ipcMain.handle(IPC_CHANNELS.gameSave, async (_event, input: unknown) => {
-    const saved = gameLibraryService.saveGame(input as never)
+  ipcMain.handle(IPC_CHANNELS.gameSave, async (_event, gameId: string) => {
+    const saved = gameLibraryService.saveGame(
+      chessService.getSnapshotForPersistence(gameId)
+    )
+    chessService.markSaved(gameId, saved.id)
     return { id: saved.id }
   })
 }

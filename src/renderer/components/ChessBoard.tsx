@@ -41,10 +41,10 @@ export const ChessBoard = ({
 
   return (
     <div className="board" role="grid" aria-label="Chess board">
-      {orientedBoard.map((square, index) => {
-        const fileIndex = index % 8
-        const rankIndex = Math.floor(index / 8)
-        const isLight = (fileIndex + rankIndex) % 2 === 1
+      {orientedBoard.map((square) => {
+        const fileIndex = square.square.charCodeAt(0) - 'a'.charCodeAt(0)
+        const rankIndex = Number(square.square[1]) - 1
+        const isLight = (fileIndex + rankIndex) % 2 === 0
         const pieceKey = square.piece
           ? `${square.piece.color}${square.piece.type}`
           : null

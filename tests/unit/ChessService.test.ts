@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChessService } from '../../src/main/services/ChessService'
 
 describe('ChessService', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('creates a game and applies legal moves', () => {
     const service = new ChessService()
     const game = service.createGame({ mode: 'PVP' })
@@ -37,5 +41,20 @@ describe('ChessService', () => {
     expect(pgn).toContain('Qh4#')
     expect(snapshot?.status.outcome).toBe('CHECKMATE')
     expect(snapshot?.status.result).toBe('0-1')
+  })
+
+  it('does not double-charge clocks when reading the same game repeatedly', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
+
+    const service = new ChessService()
+    const game = service.createGame({ mode: 'PVP', initialClockMs: 60_000 })
+
+    vi.setSystemTime(new Date('2026-01-01T00:00:10.000Z'))
+    expect(service.get(game.id)?.clocks.whiteMsRemaining).toBe(50_000)
+    expect(service.get(game.id)?.clocks.whiteMsRemaining).toBe(50_000)
+
+    vi.setSystemTime(new Date('2026-01-01T00:00:15.000Z'))
+    expect(service.flip(game.id).clocks.whiteMsRemaining).toBe(45_000)
   })
 })

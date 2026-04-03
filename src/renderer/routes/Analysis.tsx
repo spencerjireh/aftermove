@@ -29,6 +29,7 @@ export const AnalysisRoute = ({
   onCancelAnalysis
 }: AnalysisRouteProps) => {
   const currentAnalysisPosition = analysisPositions[analysisPly] ?? null
+  const hasPositions = analysisPositions.length > 0
 
   return (
     <section className="workspace">
@@ -41,6 +42,7 @@ export const AnalysisRoute = ({
                 type="button"
                 className="secondary-button"
                 onClick={() => onSetAnalysisPly(Math.max(0, analysisPly - 1))}
+                disabled={!hasPositions || analysisPly === 0}
               >
                 Prev
               </button>
@@ -51,6 +53,9 @@ export const AnalysisRoute = ({
                   onSetAnalysisPly(
                     Math.min(analysisPositions.length - 1, analysisPly + 1)
                   )
+                }
+                disabled={
+                  !hasPositions || analysisPly >= analysisPositions.length - 1
                 }
               >
                 Next

@@ -5,7 +5,7 @@ import { LibraryRoute } from '@renderer/routes/Library'
 import { PlayRoute } from '@renderer/routes/Play'
 import { ReviewRoute } from '@renderer/routes/Review'
 import { SettingsRoute } from '@renderer/routes/Settings'
-import { buildAnalysisPositions, toSaveInput } from '@renderer/utils/game'
+import { buildAnalysisPositions } from '@renderer/utils/game'
 import type { PingResponse } from '@shared/types/ipc'
 import type {
   ActiveGame,
@@ -69,6 +69,9 @@ const getBusyLabel = (busy: string) => {
       return busy
   }
 }
+
+const getErrorMessage = (cause: unknown, fallback: string) =>
+  cause instanceof Error ? cause.message : fallback
 
 const desktopApi = getDesktopApi()
 
@@ -160,11 +163,37 @@ export const App = () => {
     [analysisGame]
   )
 
+  const resetReviewOutputs = () => {
+    setMoveExplanation(null)
+    setGameSummary(null)
+    setOpeningExplanation(null)
+    setFollowUpQuestion('')
+    setFollowUpAnswer('')
+  }
+
+  const runAction = async <T,>(
+    fallback: string,
+    task: () => Promise<T>
+  ): Promise<T | null> => {
+    setError(null)
+
+    try {
+      return await task()
+    } catch (cause) {
+      setError(getErrorMessage(cause, fallback))
+      return null
+    }
+  }
+
   const refreshLibrary = useEffectEvent(async () => {
-    const games = await desktopApi.library.list(libraryQuery)
-    setLibrary(games.items)
-    if (!reviewGameId && games.items[0]) {
-      setReviewGameId(games.items[0].id)
+    try {
+      const games = await desktopApi.library.list(libraryQuery)
+      setLibrary(games.items)
+      if (!reviewGameId && games.items[0]) {
+        setReviewGameId(games.items[0].id)
+      }
+    } catch (cause) {
+      setError(getErrorMessage(cause, 'Failed to refresh library'))
     }
   })
 
@@ -293,22 +322,35 @@ export const App = () => {
       return
     }
 
-    const saved = await desktopApi.game.save(toSaveInput(currentGame))
-    setReviewGameId(saved.id)
-    await refreshLibrary()
+    await runAction('Failed to save game', async () => {
+      const saved = await desktopApi.game.save(currentGame.id)
+      setReviewGameId(saved.id)
+      await refreshLibrary()
+    })
   }
 
   const openLibraryGame = async (gameId: string) => {
-    const loaded = await desktopApi.library.get(gameId)
-    if (!loaded) {
-      return
-    }
+    setError(null)
 
-    setAnalysisGame(loaded.game)
-    setAnalysisPly(0)
-    setReviewGameId(gameId)
-    setReview(loaded.review)
-    setSelectedReviewPly(loaded.review?.reviewedMoves[0]?.ply ?? null)
+    try {
+      const loaded = await desktopApi.library.get(gameId)
+      if (!loaded) {
+        setError('Saved game not found')
+        return false
+      }
+
+      setAnalysisGame(loaded.game)
+      setAnalysisPly(0)
+      setAnalysis(null)
+      setReviewGameId(gameId)
+      setReview(loaded.review)
+      setSelectedReviewPly(loaded.review?.reviewedMoves[0]?.ply ?? null)
+      resetReviewOutputs()
+      return true
+    } catch (cause) {
+      setError(getErrorMessage(cause, 'Failed to load saved game'))
+      return false
+    }
   }
 
   const analyzeCurrentPosition = async () => {
@@ -364,9 +406,7 @@ export const App = () => {
       })
       setReview(generated)
       setSelectedReviewPly(generated.reviewedMoves[0]?.ply ?? null)
-      setGameSummary(null)
-      setMoveExplanation(null)
-      setOpeningExplanation(null)
+      resetReviewOutputs()
       await refreshLibrary()
     } catch (cause) {
       setError(
@@ -388,12 +428,17 @@ export const App = () => {
 
     setBusy('coach')
     try {
-      const explanation = await desktopApi.coach.explainMove({
-        reviewId: review.id,
-        ply: selectedReviewPly,
-        skillLevel
-      })
-      setMoveExplanation(explanation)
+      const explanation = await runAction('Failed to explain move', () =>
+        desktopApi.coach.explainMove({
+          reviewId: review.id,
+          ply: selectedReviewPly,
+          skillLevel
+        })
+      )
+
+      if (explanation) {
+        setMoveExplanation(explanation)
+      }
     } finally {
       setBusy(null)
     }
@@ -406,14 +451,27 @@ export const App = () => {
 
     setBusy('coach-summary')
     try {
-      const summary = await desktopApi.coach.summarizeGame({
-        reviewId: review.id,
-        skillLevel
-      })
-      const opening = await desktopApi.coach.explainOpening({
-        reviewId: review.id,
-        skillLevel
-      })
+      const summary = await runAction('Failed to summarize game', () =>
+        desktopApi.coach.summarizeGame({
+          reviewId: review.id,
+          skillLevel
+        })
+      )
+      if (!summary) {
+        return
+      }
+
+      const opening = await runAction('Failed to explain opening', () =>
+        desktopApi.coach.explainOpening({
+          reviewId: review.id,
+          skillLevel
+        })
+      )
+
+      if (!opening) {
+        return
+      }
+
       setGameSummary(summary)
       setOpeningExplanation(opening)
     } finally {
@@ -426,30 +484,39 @@ export const App = () => {
       return
     }
 
-    const answer = await desktopApi.coach.answerFollowUp({
-      reviewId: review.id,
-      ply: selectedReviewPly,
-      skillLevel,
-      question: followUpQuestion
-    })
-    setFollowUpAnswer(answer.answer)
+    const answer = await runAction('Failed to answer follow-up question', () =>
+      desktopApi.coach.answerFollowUp({
+        reviewId: review.id,
+        ply: selectedReviewPly,
+        skillLevel,
+        question: followUpQuestion.trim()
+      })
+    )
+
+    if (answer) {
+      setFollowUpAnswer(answer.answer)
+    }
   }
 
   const importPgnFiles = async () => {
-    const result = await desktopApi.io.importPgnFiles()
-    setImportReport(result)
-    await refreshLibrary()
+    await runAction('Failed to import PGN files', async () => {
+      const result = await desktopApi.io.importPgnFiles()
+      setImportReport(result)
+      await refreshLibrary()
+    })
   }
 
   const importFen = async () => {
-    const result = await desktopApi.io.importFen(fenInput, 'ANALYSIS')
-    const game = await desktopApi.game.load({
-      fen: result.fen,
-      mode: 'ANALYSIS',
-      source: 'IMPORTED_FEN'
+    await runAction('Failed to import FEN', async () => {
+      const result = await desktopApi.io.importFen(fenInput)
+      const game = await desktopApi.game.load({
+        fen: result.fen,
+        mode: 'ANALYSIS',
+        source: 'IMPORTED_FEN'
+      })
+      setCurrentGame(game)
+      setActiveView('play')
     })
-    setCurrentGame(game)
-    setActiveView('play')
   }
 
   const saveSettings = async () => {
@@ -457,9 +524,111 @@ export const App = () => {
       return
     }
 
-    const next = await desktopApi.settings.update(settings)
-    setSettings(next)
-    setCoachStatus(await desktopApi.coach.status())
+    await runAction('Failed to save settings', async () => {
+      const next = await desktopApi.settings.update(settings)
+      setSettings(next)
+      setCoachStatus(await desktopApi.coach.status())
+    })
+  }
+
+  const flipBoard = async () => {
+    if (!currentGame) {
+      return
+    }
+
+    const game = await runAction('Failed to flip board', () =>
+      desktopApi.game.flip(currentGame.id)
+    )
+
+    if (game) {
+      setCurrentGame(game)
+    }
+  }
+
+  const undoCurrentMove = async () => {
+    if (!currentGame) {
+      return
+    }
+
+    const game = await runAction('Failed to undo move', () =>
+      desktopApi.game.undo(currentGame.id)
+    )
+
+    if (game) {
+      setCurrentGame(game)
+    }
+  }
+
+  const resignGame = async () => {
+    if (!currentGame) {
+      return
+    }
+
+    const game = await runAction('Failed to resign game', () =>
+      desktopApi.game.resign(currentGame.id)
+    )
+
+    if (game) {
+      setCurrentGame(game)
+      await refreshLibrary()
+    }
+  }
+
+  const offerDraw = async () => {
+    if (!currentGame) {
+      return
+    }
+
+    const game = await runAction('Failed to offer draw', () =>
+      desktopApi.game.offerDraw(currentGame.id)
+    )
+
+    if (game) {
+      setCurrentGame(game)
+      await refreshLibrary()
+    }
+  }
+
+  const exportGame = async () => {
+    if (!currentGame) {
+      return
+    }
+
+    await runAction('Failed to export PGN', () =>
+      desktopApi.io.exportGameToPgn(currentGame.id)
+    )
+  }
+
+  const exportFenToBox = async () => {
+    if (!currentGame) {
+      return
+    }
+
+    const fen = await runAction('Failed to export FEN', () =>
+      desktopApi.io.exportPositionToFen(currentGame.id)
+    )
+
+    if (fen) {
+      setFenInput(fen)
+    }
+  }
+
+  const openAnalysisGame = async (gameId: string) => {
+    if (await openLibraryGame(gameId)) {
+      setActiveView('analysis')
+    }
+  }
+
+  const openReviewGame = async (gameId: string) => {
+    if (await openLibraryGame(gameId)) {
+      setActiveView('review')
+    }
+  }
+
+  const exportLibraryGame = async (gameId: string) => {
+    await runAction('Failed to export PGN', () =>
+      desktopApi.io.exportGameToPgn(gameId)
+    )
   }
 
   return (
@@ -512,39 +681,13 @@ export const App = () => {
           onSetSelectedSquare={setSelectedSquare}
           onStartGame={startGame}
           onHandleSquareClick={handleSquareClick}
-          onFlip={async () => {
-            if (currentGame) {
-              setCurrentGame(await desktopApi.game.flip(currentGame.id))
-            }
-          }}
-          onUndo={async () => {
-            if (currentGame) {
-              setCurrentGame(await desktopApi.game.undo(currentGame.id))
-            }
-          }}
-          onResign={async () => {
-            if (currentGame) {
-              setCurrentGame(await desktopApi.game.resign(currentGame.id))
-            }
-          }}
-          onOfferDraw={async () => {
-            if (currentGame) {
-              setCurrentGame(await desktopApi.game.offerDraw(currentGame.id))
-            }
-          }}
+          onFlip={flipBoard}
+          onUndo={undoCurrentMove}
+          onResign={resignGame}
+          onOfferDraw={offerDraw}
           onManualSaveGame={manualSaveGame}
-          onExportGame={async () => {
-            if (currentGame) {
-              await desktopApi.io.exportGameToPgn(currentGame.id)
-            }
-          }}
-          onExportFenToBox={async () => {
-            if (currentGame) {
-              setFenInput(
-                await desktopApi.io.exportPositionToFen(currentGame.id)
-              )
-            }
-          }}
+          onExportGame={exportGame}
+          onExportFenToBox={exportFenToBox}
           onImportFen={importFen}
         />
       ) : null}
@@ -557,15 +700,9 @@ export const App = () => {
           onSetQuery={setLibraryQuery}
           onImportPgnFiles={importPgnFiles}
           onRefreshLibrary={refreshLibrary}
-          onOpenAnalysis={async (gameId) => {
-            await openLibraryGame(gameId)
-            setActiveView('analysis')
-          }}
-          onOpenReview={async (gameId) => {
-            await openLibraryGame(gameId)
-            setActiveView('review')
-          }}
-          onExport={(gameId) => desktopApi.io.exportGameToPgn(gameId)}
+          onOpenAnalysis={openAnalysisGame}
+          onOpenReview={openReviewGame}
+          onExport={exportLibraryGame}
         />
       ) : null}
 
@@ -577,7 +714,9 @@ export const App = () => {
           analysisPly={analysisPly}
           analysis={analysis}
           isAnalyzing={busy === 'analysis'}
-          onOpenLibraryGame={openLibraryGame}
+          onOpenLibraryGame={async (gameId) => {
+            await openLibraryGame(gameId)
+          }}
           onSetAnalysisPly={setAnalysisPly}
           onAnalyzeCurrentPosition={analyzeCurrentPosition}
           onCancelAnalysis={cancelEngineWork}
