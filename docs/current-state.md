@@ -1,4 +1,4 @@
-# Chess Coach Desktop App - Current State
+# Aftermove - Current State
 
 ## Purpose
 

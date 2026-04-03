@@ -3,14 +3,14 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, test, _electron as electron } from '@playwright/test'
 
-test.describe('Chess Coach Electron flows', () => {
+test.describe('Aftermove Electron flows', () => {
   test('plays, saves, reviews, and shows coach fallback offline', async () => {
-    const userDataDir = await mkdtemp(join(tmpdir(), 'chaiss-e2e-'))
+    const userDataDir = await mkdtemp(join(tmpdir(), 'aftermove-e2e-'))
     const electronApp = await electron.launch({
       args: ['out/main/index.js'],
       env: {
         ...process.env,
-        CHAISS_USER_DATA_DIR: userDataDir
+        AFTERMOVE_USER_DATA_DIR: userDataDir
       }
     })
 
@@ -18,7 +18,7 @@ test.describe('Chess Coach Electron flows', () => {
       const page = await electronApp.firstWindow()
 
       await expect(
-        page.getByText('Play, analyze, review, and coach locally.')
+        page.getByText('Play, analyze, review, and improve locally.')
       ).toBeVisible()
       await expect(page.getByText(/Coach offline/i)).toBeVisible()
 

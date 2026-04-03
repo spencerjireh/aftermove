@@ -1,4 +1,4 @@
-# Chess Coach Desktop App — Implementation Backlog and Repo Plan
+# Aftermove — Implementation Backlog and Repo Plan
 
 > Historical roadmap note
 >
@@ -343,7 +343,7 @@ Make the app robust enough for regular use.
 A practical single-repo layout:
 
 ```text
-chess-coach-app/
+aftermove/
   package.json
   tsconfig.base.json
   electron-builder.yml            # or equivalent packaging config

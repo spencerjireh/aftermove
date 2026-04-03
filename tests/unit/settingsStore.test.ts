@@ -8,7 +8,7 @@ import { defaultSettings } from '../../src/shared/types/settings'
 const tempDirs: string[] = []
 
 afterEach(async () => {
-  delete process.env.CHAISS_USER_DATA_DIR
+  delete process.env.AFTERMOVE_USER_DATA_DIR
 
   await Promise.all(
     tempDirs.splice(0).map((directory) =>
@@ -19,9 +19,9 @@ afterEach(async () => {
 
 describe('SettingsStore', () => {
   it('uses the full default settings object', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'chaiss-settings-'))
+    const directory = await mkdtemp(join(tmpdir(), 'aftermove-settings-'))
     tempDirs.push(directory)
-    process.env.CHAISS_USER_DATA_DIR = directory
+    process.env.AFTERMOVE_USER_DATA_DIR = directory
 
     const store = new SettingsStore()
 
@@ -29,9 +29,9 @@ describe('SettingsStore', () => {
   })
 
   it('falls back to defaults when persisted settings are invalid', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'chaiss-settings-'))
+    const directory = await mkdtemp(join(tmpdir(), 'aftermove-settings-'))
     tempDirs.push(directory)
-    process.env.CHAISS_USER_DATA_DIR = directory
+    process.env.AFTERMOVE_USER_DATA_DIR = directory
 
     await writeFile(
       join(directory, 'settings.json'),

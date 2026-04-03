@@ -635,8 +635,8 @@ export const App = () => {
     <main className="shell">
       <section className="topbar panel">
         <div>
-          <p className="eyebrow">Offline Desktop Chess Coach</p>
-          <h1>Play, analyze, review, and coach locally.</h1>
+          <p className="eyebrow">Aftermove</p>
+          <h1>Play, analyze, review, and improve locally.</h1>
         </div>
         <div className="topbar-meta">
           <span className="status-pill">IPC {ping?.message ?? '...'}</span>

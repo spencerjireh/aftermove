@@ -1,5 +1,5 @@
-appId: com.chaiss.desktop
-productName: Chess Coach
+appId: com.aftermove.desktop
+productName: Aftermove
 directories:
   output: dist
 files:

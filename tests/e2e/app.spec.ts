@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-test.describe('Chess Coach renderer smoke flows', () => {
+test.describe('Aftermove renderer smoke flows', () => {
   test('play, save, review, and explain a move', async ({ page }) => {
     await page.addInitScript(() => {
       const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
@@ -304,7 +304,7 @@ test.describe('Chess Coach renderer smoke flows', () => {
     await page.goto('http://127.0.0.1:4173')
 
     await expect(
-      page.getByText('Play, analyze, review, and coach locally.')
+      page.getByText('Play, analyze, review, and improve locally.')
     ).toBeVisible()
     await page.getByRole('button', { name: 'Start game' }).click()
 

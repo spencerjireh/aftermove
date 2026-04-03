@@ -8,9 +8,13 @@ export type AppConfig = {
   userDataPath: string
 }
 
-export const getAppConfig = (): AppConfig => ({
-  appName: app.getName(),
-  isDevelopment: Boolean(process.env.ELECTRON_RENDERER_URL),
-  rendererUrl: process.env.ELECTRON_RENDERER_URL,
-  userDataPath: getUserDataPath()
-})
+export const getAppConfig = (): AppConfig => {
+  const appName = app.getName()
+
+  return {
+    appName: appName === 'Electron' ? 'Aftermove' : appName,
+    isDevelopment: Boolean(process.env.ELECTRON_RENDERER_URL),
+    rendererUrl: process.env.ELECTRON_RENDERER_URL,
+    userDataPath: getUserDataPath()
+  }
+}

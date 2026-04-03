@@ -1,8 +1,9 @@
 {
-  "name": "chess-coach-app",
+  "name": "aftermove",
   "version": "0.1.0",
   "private": true,
-  "description": "Offline Electron desktop chess coach app",
+  "productName": "Aftermove",
+  "description": "Aftermove is an offline desktop chess coach for play, analysis, and review",
   "author": "OpenCode",
   "main": "out/main/index.js",
   "type": "module",
