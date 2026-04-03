@@ -4,6 +4,9 @@ import { randomUUID } from 'node:crypto'
 import { dialog } from 'electron'
 import { Chess } from 'chess.js'
 import { parse as parsePgn } from 'pgn-parser'
+import { detectOpeningFromPgn } from '@main/opening/detectOpening'
+import { getDb } from '@main/services/db'
+import type Database from 'better-sqlite3'
 import type { GameLibraryService } from '@main/services/GameLibraryService'
 import type {
   ImportJobResult,
@@ -20,7 +23,8 @@ export class ImportExportService {
     private gameLibraryService: GameLibraryService,
     private dialogService: DialogLike = dialog,
     private readFileImpl: ReadFileLike = readFile,
-    private writeFileImpl: WriteFileLike = writeFile
+    private writeFileImpl: WriteFileLike = writeFile,
+    private db: Database.Database = getDb()
   ) {}
 
   async importPgnFiles(): Promise<ImportJobResult> {
@@ -30,13 +34,13 @@ export class ImportExportService {
     })
 
     if (selected.canceled || selected.filePaths.length === 0) {
-      return {
+      return this.persistImportJob({
         id: randomUUID(),
         importedCount: 0,
         skippedCount: 0,
         failedCount: 0,
         items: []
-      }
+      })
     }
 
     const files = await Promise.all(
@@ -60,9 +64,7 @@ export class ImportExportService {
 
         for (const parsedGame of parsedGames) {
           const chess = new Chess()
-          const reconstructedPgn = file.content.includes('[Event')
-            ? file.content
-            : parsedGame.moves.map((move) => move.move).join(' ')
+          const reconstructedPgn = this.serializeParsedGame(parsedGame)
           chess.loadPgn(reconstructedPgn)
           const existing = this.gameLibraryService
             .listGames({
@@ -73,6 +75,8 @@ export class ImportExportService {
               reviewed: 'ALL'
             })
             .items.find((item) => item.pgn === chess.pgn())
+
+          const detectedOpening = detectOpeningFromPgn(chess.pgn())
 
           if (existing) {
             items.push({
@@ -99,6 +103,7 @@ export class ImportExportService {
               parsedGame.headers.find((header) => header.name === 'Black')
                 ?.value ?? null,
             openingName:
+              detectedOpening?.name ??
               parsedGame.headers.find((header) => header.name === 'Opening')
                 ?.value ?? null,
             playedAt:
@@ -121,13 +126,13 @@ export class ImportExportService {
       }
     }
 
-    return {
+    return this.persistImportJob({
       id: randomUUID(),
       importedCount: items.filter((item) => item.status === 'IMPORTED').length,
       skippedCount: items.filter((item) => item.status === 'SKIPPED').length,
       failedCount: items.filter((item) => item.status === 'FAILED').length,
       items
-    }
+    })
   }
 
   async importFen(
@@ -148,5 +153,39 @@ export class ImportExportService {
     if (!target.canceled && target.filePath) {
       await this.writeFileImpl(target.filePath, pgn, 'utf8')
     }
+  }
+
+  private persistImportJob(result: ImportJobResult): ImportJobResult {
+    this.db
+      .prepare(
+        `INSERT INTO import_jobs (
+          id, source_kind, status, imported_count, skipped_count, failed_count,
+          report_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        result.id,
+        'PGN',
+        result.failedCount > 0 ? 'COMPLETED_WITH_ERRORS' : 'COMPLETED',
+        result.importedCount,
+        result.skippedCount,
+        result.failedCount,
+        JSON.stringify(result),
+        new Date().toISOString()
+      )
+
+    return result
+  }
+
+  private serializeParsedGame(parsedGame: {
+    headers: Array<{ name: string; value: string }>
+    moves: Array<{ move: string }>
+  }) {
+    const headers = parsedGame.headers
+      .map((header) => `[${header.name} "${header.value}"]`)
+      .join('\n')
+    const moves = parsedGame.moves.map((move) => move.move).join(' ')
+
+    return headers ? `${headers}\n\n${moves}` : moves
   }
 }

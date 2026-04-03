@@ -1,5 +1,9 @@
 import { Chess } from 'chess.js'
 import { randomUUID } from 'node:crypto'
+import {
+  detectOpening,
+  detectOpeningFromPgn
+} from '@main/opening/detectOpening'
 import type {
   ActiveGame,
   ApplyMoveRequest,
@@ -126,6 +130,13 @@ const getOutcome = (chess: Chess): GameStatus => {
   }
 }
 
+const updateOpeningMetadata = (session: GameSession) => {
+  const detected = detectOpening(session.chess.fen())
+  if (detected?.name) {
+    session.metadata.openingName = detected.name
+  }
+}
+
 export class ChessService {
   private games = new Map<string, GameSession>()
 
@@ -156,6 +167,8 @@ export class ChessService {
       lastMoveStartedAt: Date.now()
     }
 
+    updateOpeningMetadata(game)
+
     this.games.set(id, game)
     return this.toActiveGame(game)
   }
@@ -184,7 +197,9 @@ export class ChessService {
         blackName: chess.header().Black ?? 'Black',
         timeControl: chess.header().TimeControl ?? null,
         termination: chess.header().Termination ?? null,
-        openingName: null
+        openingName: input.pgn
+          ? chess.header().Opening ?? detectOpeningFromPgn(chess.pgn(), input.fen)?.name
+          : detectOpening(chess.fen())?.name ?? null
       },
       startFen: input.fen ?? null,
       savedGameId: null,
@@ -241,6 +256,8 @@ export class ChessService {
     session.chess.undo()
     session.overriddenStatus = undefined
     session.lastMoveStartedAt = Date.now()
+    session.metadata.openingName =
+      detectOpeningFromPgn(session.chess.pgn(), session.startFen)?.name ?? null
     return this.toActiveGame(session)
   }
 
@@ -306,6 +323,7 @@ export class ChessService {
     this.applyIncrement(session, applied.color)
     session.overriddenStatus = undefined
     session.lastMoveStartedAt = Date.now()
+    updateOpeningMetadata(session)
 
     return {
       game: this.toActiveGame(session),

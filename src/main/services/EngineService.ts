@@ -130,22 +130,35 @@ export class EngineService {
     }
 
     return new Promise((resolve, reject) => {
+      let settled = false
+
       const timeout = setTimeout(() => {
         cleanup()
         reject(new Error('Engine command timed out'))
       }, 20000)
 
       const cleanup = () => {
+        settled = true
         clearTimeout(timeout)
         engine.listener = undefined
         this.currentStop = null
       }
 
       this.currentStop = () => {
+        if (settled) {
+          return
+        }
+
         engine.sendCommand('stop')
+        cleanup()
+        reject(new Error('Engine analysis stopped'))
       }
 
       engine.listener = (line) => {
+        if (settled) {
+          return
+        }
+
         onLine?.(line)
         if (doneWhen(line)) {
           cleanup()

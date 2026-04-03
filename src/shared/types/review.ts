@@ -58,4 +58,5 @@ export type ReviewArtifact = {
 export type GenerateReviewInput = {
   gameId: string
   preset?: 'FAST' | 'STANDARD' | 'DEEP'
+  depth?: number
 }

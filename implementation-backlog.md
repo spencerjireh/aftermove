@@ -1,5 +1,11 @@
 # Chess Coach Desktop App — Implementation Backlog and Repo Plan
 
+> Historical roadmap note
+>
+> This file is the original implementation plan and should be treated as planning context rather than the live source of truth.
+>
+> For current implementation status, v1 blockers, and recommended next work, see `docs/current-state.md`.
+
 ## 1. Purpose
 
 This document defines:

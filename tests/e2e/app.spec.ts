@@ -321,7 +321,7 @@ test.describe('Chess Coach renderer smoke flows', () => {
     await expect(page.getByText('Checkmate')).toBeVisible()
     await page.getByRole('button', { name: 'Save session' }).click()
     await page.getByRole('button', { name: 'library' }).click()
-    await expect(page.getByText('0-1')).toBeVisible()
+    await expect(page.getByText(/PVP · 0-1/)).toBeVisible()
 
     await page.getByRole('button', { name: 'Review' }).first().click()
     await page.getByRole('button', { name: 'Generate review' }).click()

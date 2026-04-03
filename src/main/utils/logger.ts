@@ -14,7 +14,7 @@ const writeLog = async (level: LogLevel, message: string, meta?: unknown) => {
     line.trim()
   )
 
-  if (!app.isReady()) {
+  if (!app?.isReady?.()) {
     return
   }
 

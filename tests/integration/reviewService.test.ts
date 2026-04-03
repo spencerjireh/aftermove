@@ -57,6 +57,8 @@ describe('ReviewService integration', () => {
     expect(review.gameId).toBe(saved.id)
     expect(review.reviewedMoves.length).toBeGreaterThan(0)
     expect(review.turningPoints.length).toBeGreaterThan(0)
+    expect(review.openingName).toContain("Barnes Opening")
+    expect(review.reviewedMoves[0]?.bestMoveSan).toBeTruthy()
     expect(reviewService.getByGameId(saved.id)?.id).toBe(review.id)
     expect(library.getGame(saved.id)?.hasReview).toBe(true)
   })

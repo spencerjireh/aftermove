@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js'
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
+import { detectOpeningFromPgn } from '@main/opening/detectOpening'
 import { classifyMove } from '@main/review/classifyMove'
 import { detectTurningPoints } from '@main/review/detectTurningPoints'
 import { getDb } from '@main/services/db'
@@ -41,19 +42,30 @@ export class ReviewService {
     const moves = chess.history({ verbose: true })
     const replay = new Chess(gameRecord.startFen ?? undefined)
     const reviewedMoves: ReviewedMove[] = []
+    const analysisDepth =
+      input.depth ??
+      (input.preset === 'DEEP' ? 14 : input.preset === 'FAST' ? 8 : 10)
+    let openingName =
+      detectOpeningFromPgn(gameRecord.pgn, gameRecord.startFen)?.name ??
+      gameRecord.openingName
 
     for (const move of moves) {
       const fenBefore = replay.fen()
       const before = await this.engineService.analyzePosition({
         fen: fenBefore,
-        depth: input.preset === 'DEEP' ? 14 : input.preset === 'FAST' ? 8 : 10
+        depth: analysisDepth
       })
+
+      const bestMoveSan = before.bestMoveUci
+        ? this.bestMoveToSan(fenBefore, before.bestMoveUci)
+        : null
 
       replay.move(move)
       const fenAfter = replay.fen()
+      openingName = detectOpeningFromPgn(replay.pgn(), gameRecord.startFen)?.name ?? openingName
       const after = await this.engineService.analyzePosition({
         fen: fenAfter,
-        depth: input.preset === 'DEEP' ? 14 : input.preset === 'FAST' ? 8 : 10
+        depth: analysisDepth
       })
 
       const swing = scoreToWhiteCp(after.score) - scoreToWhiteCp(before.score)
@@ -67,12 +79,12 @@ export class ReviewService {
         evalBefore: before.score,
         evalAfter: after.score,
         bestMoveUci: before.bestMoveUci ?? null,
-        bestMoveSan: null,
+        bestMoveSan,
         bestLine: before.pv,
         category: classifyMove(swing),
         swing,
         isTurningPoint: false,
-        openingNameAtMove: gameRecord.openingName
+        openingNameAtMove: openingName
       })
     }
 
@@ -88,7 +100,7 @@ export class ReviewService {
       id: randomUUID(),
       gameId: gameRecord.id,
       analysisPreset: input.preset ?? 'STANDARD',
-      openingName: gameRecord.openingName,
+      openingName,
       reviewedMoves,
       turningPoints,
       summaryFacts: {
@@ -139,5 +151,20 @@ export class ReviewService {
 
   getById(reviewId: string): ReviewArtifact | null {
     return this.gameLibraryService.getReviewById(reviewId)
+  }
+
+  private bestMoveToSan(fen: string, bestMoveUci: string): string | null {
+    try {
+      const chess = new Chess(fen)
+      const move = chess.move({
+        from: bestMoveUci.slice(0, 2),
+        to: bestMoveUci.slice(2, 4),
+        promotion: bestMoveUci[4] as 'q' | 'r' | 'b' | 'n' | undefined
+      })
+
+      return move?.san ?? null
+    } catch {
+      return null
+    }
   }
 }

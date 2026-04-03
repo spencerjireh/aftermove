@@ -14,6 +14,7 @@ type ReviewRouteProps = {
   selectedReviewPly: number | null
   skillLevels: SkillLevel[]
   skillLevel: SkillLevel
+  isReviewing: boolean
   moveExplanation: MoveExplanation | null
   gameSummary: GameSummary | null
   openingExplanation: OpeningExplanation | null
@@ -24,6 +25,7 @@ type ReviewRouteProps = {
   onSetSkillLevel: (value: SkillLevel) => void
   onSetFollowUpQuestion: (value: string) => void
   onGenerateReview: () => Promise<void>
+  onCancelReview: () => Promise<void>
   onExplainMove: () => Promise<void>
   onSummarizeReview: () => Promise<void>
   onAskFollowUp: () => Promise<void>
@@ -36,6 +38,7 @@ export const ReviewRoute = ({
   selectedReviewPly,
   skillLevels,
   skillLevel,
+  isReviewing,
   moveExplanation,
   gameSummary,
   openingExplanation,
@@ -46,6 +49,7 @@ export const ReviewRoute = ({
   onSetSkillLevel,
   onSetFollowUpQuestion,
   onGenerateReview,
+  onCancelReview,
   onExplainMove,
   onSummarizeReview,
   onAskFollowUp
@@ -72,9 +76,19 @@ export const ReviewRoute = ({
               type="button"
               className="primary-button"
               onClick={() => void onGenerateReview()}
+              disabled={!reviewGameId || isReviewing}
             >
-              Generate review
+              {isReviewing ? 'Generating...' : 'Generate review'}
             </button>
+            {isReviewing ? (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => void onCancelReview()}
+              >
+                Cancel
+              </button>
+            ) : null}
           </div>
         </div>
         <div className="turning-points">

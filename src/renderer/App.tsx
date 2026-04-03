@@ -32,11 +32,42 @@ const themeOptions: AppTheme[] = ['system', 'light', 'dark']
 const tabs: View[] = ['play', 'library', 'analysis', 'review', 'settings']
 const modeOptions: GameMode[] = ['PVP', 'PVC', 'CVC']
 const skillLevels: SkillLevel[] = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED']
-const analysisQuery: ListGamesQuery = {
+const defaultLibraryQuery: ListGamesQuery = {
   mode: 'ALL',
   result: 'ALL',
   source: 'ALL',
   reviewed: 'ALL'
+}
+
+const getReviewPreset = (reviewDepth: number): 'FAST' | 'STANDARD' | 'DEEP' => {
+  if (reviewDepth <= 8) {
+    return 'FAST'
+  }
+
+  if (reviewDepth >= 14) {
+    return 'DEEP'
+  }
+
+  return 'STANDARD'
+}
+
+const getBusyLabel = (busy: string) => {
+  switch (busy) {
+    case 'new-game':
+      return 'Creating game'
+    case 'engine':
+      return 'Waiting for engine move'
+    case 'analysis':
+      return 'Analyzing position'
+    case 'review':
+      return 'Generating review'
+    case 'coach':
+      return 'Generating move explanation'
+    case 'coach-summary':
+      return 'Generating summary and opening notes'
+    default:
+      return busy
+  }
 }
 
 const desktopApi = getDesktopApi()
@@ -60,7 +91,9 @@ export const App = () => {
   } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [search, setSearch] = useState('')
+  const [libraryQuery, setLibraryQuery] = useState<ListGamesQuery>(
+    defaultLibraryQuery
+  )
   const [importReport, setImportReport] = useState<ImportJobResult | null>(null)
   const [fenInput, setFenInput] = useState('')
   const [analysisGame, setAnalysisGame] = useState<
@@ -91,7 +124,7 @@ export const App = () => {
             desktopApi.ping(),
             desktopApi.settings.get(),
             desktopApi.coach.status(),
-            desktopApi.library.list(analysisQuery)
+            desktopApi.library.list(defaultLibraryQuery)
           ])
 
         setPing(pingResponse)
@@ -127,16 +160,17 @@ export const App = () => {
     [analysisGame]
   )
 
-  const refreshLibrary = useEffectEvent(async (searchValue = '') => {
-    const games = await desktopApi.library.list({
-      ...analysisQuery,
-      search: searchValue || undefined
-    })
+  const refreshLibrary = useEffectEvent(async () => {
+    const games = await desktopApi.library.list(libraryQuery)
     setLibrary(games.items)
     if (!reviewGameId && games.items[0]) {
       setReviewGameId(games.items[0].id)
     }
   })
+
+  useEffect(() => {
+    void refreshLibrary()
+  }, [libraryQuery, refreshLibrary])
 
   useEffect(() => {
     if (!currentGame || !settings) {
@@ -171,7 +205,7 @@ export const App = () => {
           }
         })
         setCurrentGame(result.game)
-        await refreshLibrary(search)
+        await refreshLibrary()
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Engine move failed')
       } finally {
@@ -180,7 +214,7 @@ export const App = () => {
     }
 
     void runEngineTurn()
-  }, [busy, currentGame, refreshLibrary, search, settings])
+  }, [busy, currentGame, refreshLibrary, settings])
 
   const startGame = async () => {
     try {
@@ -218,7 +252,7 @@ export const App = () => {
       })
       setCurrentGame(result.game)
       setSelectedSquare(null)
-      await refreshLibrary(search)
+      await refreshLibrary()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Move failed')
     }
@@ -261,7 +295,7 @@ export const App = () => {
 
     const saved = await desktopApi.game.save(toSaveInput(currentGame))
     setReviewGameId(saved.id)
-    await refreshLibrary(search)
+    await refreshLibrary()
   }
 
   const openLibraryGame = async (gameId: string) => {
@@ -292,9 +326,23 @@ export const App = () => {
       })
       setAnalysis(result)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Analysis failed')
+      setError(
+        cause instanceof Error && cause.message === 'Engine analysis stopped'
+          ? 'Analysis cancelled'
+          : cause instanceof Error
+            ? cause.message
+            : 'Analysis failed'
+      )
     } finally {
       setBusy(null)
+    }
+  }
+
+  const cancelEngineWork = async () => {
+    try {
+      await desktopApi.engine.stop()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Cancel failed')
     }
   }
 
@@ -305,19 +353,28 @@ export const App = () => {
 
     setBusy('review')
     try {
+      if (!settings) {
+        throw new Error('Settings unavailable')
+      }
+
       const generated = await desktopApi.review.generate({
         gameId: reviewGameId,
-        preset: 'STANDARD'
+        preset: getReviewPreset(settings.reviewDepth),
+        depth: settings.reviewDepth
       })
       setReview(generated)
       setSelectedReviewPly(generated.reviewedMoves[0]?.ply ?? null)
       setGameSummary(null)
       setMoveExplanation(null)
       setOpeningExplanation(null)
-      await refreshLibrary(search)
+      await refreshLibrary()
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : 'Review generation failed'
+        cause instanceof Error && cause.message === 'Engine analysis stopped'
+          ? 'Review generation cancelled'
+          : cause instanceof Error
+            ? cause.message
+            : 'Review generation failed'
       )
     } finally {
       setBusy(null)
@@ -381,7 +438,7 @@ export const App = () => {
   const importPgnFiles = async () => {
     const result = await desktopApi.io.importPgnFiles()
     setImportReport(result)
-    await refreshLibrary(search)
+    await refreshLibrary()
   }
 
   const importFen = async () => {
@@ -495,11 +552,11 @@ export const App = () => {
       {activeView === 'library' ? (
         <LibraryRoute
           library={library}
-          search={search}
+          query={libraryQuery}
           importReport={importReport}
-          onSetSearch={setSearch}
+          onSetQuery={setLibraryQuery}
           onImportPgnFiles={importPgnFiles}
-          onRefreshLibrary={() => refreshLibrary(search)}
+          onRefreshLibrary={refreshLibrary}
           onOpenAnalysis={async (gameId) => {
             await openLibraryGame(gameId)
             setActiveView('analysis')
@@ -519,9 +576,11 @@ export const App = () => {
           analysisPositions={analysisPositions}
           analysisPly={analysisPly}
           analysis={analysis}
+          isAnalyzing={busy === 'analysis'}
           onOpenLibraryGame={openLibraryGame}
           onSetAnalysisPly={setAnalysisPly}
           onAnalyzeCurrentPosition={analyzeCurrentPosition}
+          onCancelAnalysis={cancelEngineWork}
         />
       ) : null}
 
@@ -533,6 +592,7 @@ export const App = () => {
           selectedReviewPly={selectedReviewPly}
           skillLevels={skillLevels}
           skillLevel={skillLevel}
+          isReviewing={busy === 'review'}
           moveExplanation={moveExplanation}
           gameSummary={gameSummary}
           openingExplanation={openingExplanation}
@@ -543,6 +603,7 @@ export const App = () => {
           onSetSkillLevel={setSkillLevel}
           onSetFollowUpQuestion={setFollowUpQuestion}
           onGenerateReview={generateReview}
+          onCancelReview={cancelEngineWork}
           onExplainMove={explainMove}
           onSummarizeReview={summarizeReview}
           onAskFollowUp={askFollowUp}
@@ -584,7 +645,7 @@ export const App = () => {
         </section>
       ) : null}
 
-      {busy ? <div className="busy-banner">Working: {busy}</div> : null}
+      {busy ? <div className="busy-banner">Working: {getBusyLabel(busy)}</div> : null}
       {error ? <section className="panel error">{error}</section> : null}
       <div className="tick-hidden">{tick}</div>
     </main>

@@ -17,7 +17,7 @@ describe('ImportExportService integration', () => {
     const service = new ImportExportService(library, {
       showOpenDialog: vi.fn(),
       showSaveDialog: vi.fn()
-    } as never)
+    } as never, undefined, undefined, db)
 
     const first = await service.importPgnContents([
       { fileName: 'sample.pgn', content: samplePgn }
@@ -28,6 +28,11 @@ describe('ImportExportService integration', () => {
 
     expect(first.importedCount).toBe(1)
     expect(second.skippedCount).toBe(1)
+    expect(
+      db.prepare('SELECT COUNT(*) AS count FROM import_jobs').get() as {
+        count: number
+      }
+    ).toMatchObject({ count: 2 })
   })
 
   it('reports invalid PGN failures', async () => {
@@ -36,7 +41,7 @@ describe('ImportExportService integration', () => {
     const service = new ImportExportService(library, {
       showOpenDialog: vi.fn(),
       showSaveDialog: vi.fn()
-    } as never)
+    } as never, undefined, undefined, db)
 
     const result = await service.importPgnContents([
       { fileName: 'broken.pgn', content: 'not a valid chess game' }

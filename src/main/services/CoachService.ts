@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { getDb } from '@main/services/db'
 import type Database from 'better-sqlite3'
+import { z } from 'zod'
 import type { ReviewService } from '@main/services/ReviewService'
 import type { SettingsStore } from '@main/services/settingsStore'
 import type {
@@ -14,6 +15,21 @@ import type {
   OpeningExplanation,
   SummarizeGameInput
 } from '@shared/types/coach'
+import {
+  coachFollowUpAnswerSchema,
+  gameSummarySchema,
+  moveExplanationSchema,
+  openingExplanationSchema
+} from '@shared/types/coach'
+
+const ollamaTagsSchema = z.object({
+  models: z.array(
+    z.object({
+      name: z.string().optional(),
+      model: z.string().optional()
+    })
+  )
+})
 
 export class CoachService {
   constructor(
@@ -34,11 +50,19 @@ export class CoachService {
         throw new Error(`HTTP ${response.status}`)
       }
 
+      const body = ollamaTagsSchema.parse(await response.json())
+      const availableModels = body.models.flatMap((model) =>
+        [model.name, model.model].filter((value): value is string => Boolean(value))
+      )
+      const modelAvailable = availableModels.includes(settings.coachModel)
+
       return {
-        available: true,
+        available: modelAvailable,
         endpoint: settings.coachEndpoint,
         model: settings.coachModel,
-        detail: 'Ollama runtime reachable'
+        detail: modelAvailable
+          ? 'Ollama runtime reachable'
+          : `Model ${settings.coachModel} is not available`
       }
     } catch (error) {
       return {
@@ -80,7 +104,8 @@ export class CoachService {
         instruction:
           'Return strict JSON with summary, whyItMatters, betterIdea, whatToLearn, confidence.'
       },
-      fallback
+      fallback,
+      moveExplanationSchema
     )
 
     this.storeOutput(
@@ -114,7 +139,8 @@ export class CoachService {
         instruction:
           'Return strict JSON with overallSummary, keyLessons[], openingNotes[], recurringThemes[].'
       },
-      fallback
+      fallback,
+      gameSummarySchema
     )
 
     this.storeOutput(
@@ -149,7 +175,8 @@ export class CoachService {
         instruction:
           'Return strict JSON with ideas[], commonMistakes[], whatToAimFor[].'
       },
-      fallback
+      fallback,
+      openingExplanationSchema
     )
 
     this.storeOutput(
@@ -188,6 +215,7 @@ export class CoachService {
           'Answer the question in one short paragraph grounded in the supplied explanation.'
       },
       fallback,
+      coachFollowUpAnswerSchema,
       false
     )
 
@@ -215,6 +243,7 @@ export class CoachService {
     promptVersion: string,
     request: Record<string, unknown>,
     fallback: T,
+    schema: z.ZodType<T>,
     expectJson = true
   ) {
     const runtime = await this.checkRuntime()
@@ -248,8 +277,8 @@ export class CoachService {
       const body = (await response.json()) as { response?: string }
       const parsed = body.response
         ? expectJson
-          ? (JSON.parse(body.response) as T)
-          : ({ ...fallback, answer: body.response } as T)
+          ? schema.parse(JSON.parse(body.response) as unknown)
+          : schema.parse({ ...fallback, answer: body.response })
         : fallback
 
       return {

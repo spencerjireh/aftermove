@@ -9,9 +9,11 @@ type AnalysisRouteProps = {
   analysisPositions: AnalysisPosition[]
   analysisPly: number
   analysis: EngineAnalysisResult | null
+  isAnalyzing: boolean
   onOpenLibraryGame: (gameId: string) => Promise<void>
   onSetAnalysisPly: (value: number) => void
   onAnalyzeCurrentPosition: () => Promise<void>
+  onCancelAnalysis: () => Promise<void>
 }
 
 export const AnalysisRoute = ({
@@ -20,9 +22,11 @@ export const AnalysisRoute = ({
   analysisPositions,
   analysisPly,
   analysis,
+  isAnalyzing,
   onOpenLibraryGame,
   onSetAnalysisPly,
-  onAnalyzeCurrentPosition
+  onAnalyzeCurrentPosition,
+  onCancelAnalysis
 }: AnalysisRouteProps) => {
   const currentAnalysisPosition = analysisPositions[analysisPly] ?? null
 
@@ -55,9 +59,19 @@ export const AnalysisRoute = ({
                 type="button"
                 className="primary-button"
                 onClick={() => void onAnalyzeCurrentPosition()}
+                disabled={!currentAnalysisPosition || isAnalyzing}
               >
-                Analyze
+                {isAnalyzing ? 'Analyzing...' : 'Analyze'}
               </button>
+              {isAnalyzing ? (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => void onCancelAnalysis()}
+                >
+                  Cancel
+                </button>
+              ) : null}
             </div>
           </div>
           {currentAnalysisPosition ? (

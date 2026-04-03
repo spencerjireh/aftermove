@@ -7,17 +7,21 @@
   "main": "out/main/index.js",
   "type": "module",
   "scripts": {
-    "dev": "electron-vite dev",
+    "rebuild:native:node": "npm rebuild better-sqlite3",
+    "rebuild:native:electron": "electron-builder install-app-deps && electron-rebuild -f -w better-sqlite3",
+    "dev": "npm run rebuild:native:electron && electron-vite dev",
     "build": "tsc --noEmit && electron-vite build",
     "lint": "eslint .",
     "format:check": "prettier --check .",
-    "preview": "electron-vite preview",
-    "test": "vitest run",
-    "test:e2e": "npx playwright install chromium && npm run build && playwright test",
-    "package:dir": "npm run build && electron-builder --dir"
+    "preview": "npm run rebuild:native:electron && electron-vite preview",
+    "test": "npm run rebuild:native:node && vitest run",
+    "test:e2e": "npx playwright install chromium && npm run rebuild:native:node && npm run build && playwright test",
+    "test:e2e:electron": "npx playwright install chromium && npm run build && npm run rebuild:native:electron && playwright test --config playwright.electron.config.ts",
+    "package:dir": "npm run build && npm run rebuild:native:electron && electron-builder --dir"
   },
   "dependencies": {
     "better-sqlite3": "^12.8.0",
+    "chess-openings": "^0.1.1",
     "chess.js": "^1.4.0",
     "pgn-parser": "^2.2.1",
     "react": "^19.2.0",
@@ -26,6 +30,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.0.3",
     "@eslint/js": "^9.37.0",
     "@playwright/test": "^1.59.1",
     "@types/node": "^24.7.2",
