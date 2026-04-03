@@ -1,0 +1,592 @@
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { getDesktopApi } from '@renderer/api'
+import { AnalysisRoute } from '@renderer/routes/Analysis'
+import { LibraryRoute } from '@renderer/routes/Library'
+import { PlayRoute } from '@renderer/routes/Play'
+import { ReviewRoute } from '@renderer/routes/Review'
+import { SettingsRoute } from '@renderer/routes/Settings'
+import { buildAnalysisPositions, toSaveInput } from '@renderer/utils/game'
+import type { PingResponse } from '@shared/types/ipc'
+import type {
+  ActiveGame,
+  GameMode,
+  ListGamesQuery,
+  PlayerColor,
+  SavedGameRecord
+} from '@shared/types/game'
+import type { AppSettings, AppTheme } from '@shared/types/settings'
+import type { EngineAnalysisResult } from '@shared/types/engine'
+import type { GameWithReview, ImportJobResult } from '@shared/types/library'
+import type { ReviewArtifact } from '@shared/types/review'
+import type {
+  CoachRuntimeStatus,
+  GameSummary,
+  MoveExplanation,
+  OpeningExplanation,
+  SkillLevel
+} from '@shared/types/coach'
+
+type View = 'play' | 'library' | 'analysis' | 'review' | 'settings'
+
+const themeOptions: AppTheme[] = ['system', 'light', 'dark']
+const tabs: View[] = ['play', 'library', 'analysis', 'review', 'settings']
+const modeOptions: GameMode[] = ['PVP', 'PVC', 'CVC']
+const skillLevels: SkillLevel[] = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED']
+const analysisQuery: ListGamesQuery = {
+  mode: 'ALL',
+  result: 'ALL',
+  source: 'ALL',
+  reviewed: 'ALL'
+}
+
+const desktopApi = getDesktopApi()
+
+export const App = () => {
+  const [activeView, setActiveView] = useState<View>('play')
+  const [ping, setPing] = useState<PingResponse | null>(null)
+  const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [coachStatus, setCoachStatus] = useState<CoachRuntimeStatus | null>(
+    null
+  )
+  const [library, setLibrary] = useState<SavedGameRecord[]>([])
+  const [currentGame, setCurrentGame] = useState<ActiveGame | null>(null)
+  const [currentMode, setCurrentMode] = useState<GameMode>('PVP')
+  const [userColor, setUserColor] = useState<PlayerColor>('WHITE')
+  const [selectedSquare, setSelectedSquare] = useState<string | null>(null)
+  const [dragSquare, setDragSquare] = useState<string | null>(null)
+  const [promotionMove, setPromotionMove] = useState<{
+    from: string
+    to: string
+  } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [importReport, setImportReport] = useState<ImportJobResult | null>(null)
+  const [fenInput, setFenInput] = useState('')
+  const [analysisGame, setAnalysisGame] = useState<
+    GameWithReview['game'] | null
+  >(null)
+  const [analysisPly, setAnalysisPly] = useState(0)
+  const [analysis, setAnalysis] = useState<EngineAnalysisResult | null>(null)
+  const [reviewGameId, setReviewGameId] = useState<string>('')
+  const [review, setReview] = useState<ReviewArtifact | null>(null)
+  const [selectedReviewPly, setSelectedReviewPly] = useState<number | null>(
+    null
+  )
+  const [skillLevel, setSkillLevel] = useState<SkillLevel>('BEGINNER')
+  const [moveExplanation, setMoveExplanation] =
+    useState<MoveExplanation | null>(null)
+  const [gameSummary, setGameSummary] = useState<GameSummary | null>(null)
+  const [openingExplanation, setOpeningExplanation] =
+    useState<OpeningExplanation | null>(null)
+  const [followUpQuestion, setFollowUpQuestion] = useState('')
+  const [followUpAnswer, setFollowUpAnswer] = useState('')
+  const [tick, setTick] = useState(0)
+
+  useEffect(() => {
+    const bootstrap = async () => {
+      try {
+        const [pingResponse, loadedSettings, loadedCoachStatus, games] =
+          await Promise.all([
+            desktopApi.ping(),
+            desktopApi.settings.get(),
+            desktopApi.coach.status(),
+            desktopApi.library.list(analysisQuery)
+          ])
+
+        setPing(pingResponse)
+        setSettings(loadedSettings)
+        setCoachStatus(loadedCoachStatus)
+        setLibrary(games.items)
+
+        if (games.items[0]) {
+          setReviewGameId(games.items[0].id)
+          setAnalysisGame(games.items[0])
+        }
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Bootstrap failed')
+      }
+    }
+
+    void bootstrap()
+  }, [])
+
+  useEffect(() => {
+    const interval = window.setInterval(
+      () => setTick((value) => value + 1),
+      250
+    )
+    return () => window.clearInterval(interval)
+  }, [])
+
+  const analysisPositions = useMemo(
+    () =>
+      analysisGame
+        ? buildAnalysisPositions(analysisGame.pgn, analysisGame.startFen)
+        : [],
+    [analysisGame]
+  )
+
+  const refreshLibrary = useEffectEvent(async (searchValue = '') => {
+    const games = await desktopApi.library.list({
+      ...analysisQuery,
+      search: searchValue || undefined
+    })
+    setLibrary(games.items)
+    if (!reviewGameId && games.items[0]) {
+      setReviewGameId(games.items[0].id)
+    }
+  })
+
+  useEffect(() => {
+    if (!currentGame || !settings) {
+      return
+    }
+
+    const isEngineTurn =
+      (currentGame.mode === 'PVC' &&
+        currentGame.sideToMove !== (currentGame.userColor ?? 'WHITE')) ||
+      currentGame.mode === 'CVC'
+
+    if (!isEngineTurn || currentGame.status.isGameOver || busy === 'engine') {
+      return
+    }
+
+    const runEngineTurn = async () => {
+      try {
+        setBusy('engine')
+        const engineMove = await desktopApi.engine.getBestMove({
+          fen: currentGame.fen,
+          depth: settings.engineDepth,
+          moveTimeMs: settings.engineMoveTimeMs
+        })
+
+        const move = engineMove.bestMoveUci
+        const result = await desktopApi.game.applyMove({
+          gameId: currentGame.id,
+          move: {
+            from: move.slice(0, 2),
+            to: move.slice(2, 4),
+            promotion: move[4] as 'q' | 'r' | 'b' | 'n' | undefined
+          }
+        })
+        setCurrentGame(result.game)
+        await refreshLibrary(search)
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Engine move failed')
+      } finally {
+        setBusy(null)
+      }
+    }
+
+    void runEngineTurn()
+  }, [busy, currentGame, refreshLibrary, search, settings])
+
+  const startGame = async () => {
+    try {
+      setBusy('new-game')
+      setError(null)
+      const game = await desktopApi.game.create({
+        mode: currentMode,
+        userColor: currentMode === 'PVP' ? null : userColor,
+        initialClockMs: 5 * 60 * 1000,
+        incrementMs: 2000
+      })
+      setCurrentGame(game)
+      setSelectedSquare(null)
+      setActiveView('play')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Failed to create game')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const submitMove = async (
+    from: string,
+    to: string,
+    promotion?: 'q' | 'r' | 'b' | 'n'
+  ) => {
+    if (!currentGame) {
+      return
+    }
+
+    try {
+      const result = await desktopApi.game.applyMove({
+        gameId: currentGame.id,
+        move: { from, to, promotion }
+      })
+      setCurrentGame(result.game)
+      setSelectedSquare(null)
+      await refreshLibrary(search)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Move failed')
+    }
+  }
+
+  const handleSquareClick = async (square: string) => {
+    if (!currentGame || currentGame.status.isGameOver) {
+      return
+    }
+
+    if (
+      selectedSquare &&
+      currentGame.legalMovesBySquare[selectedSquare]?.includes(square)
+    ) {
+      const selectedPiece = currentGame.board.find(
+        (entry) => entry.square === selectedSquare
+      )?.piece
+      if (
+        selectedPiece?.type === 'p' &&
+        (square.endsWith('1') || square.endsWith('8'))
+      ) {
+        setPromotionMove({ from: selectedSquare, to: square })
+      } else {
+        await submitMove(selectedSquare, square)
+      }
+      return
+    }
+
+    if (currentGame.legalMovesBySquare[square]) {
+      setSelectedSquare(square)
+    } else {
+      setSelectedSquare(null)
+    }
+  }
+
+  const manualSaveGame = async () => {
+    if (!currentGame) {
+      return
+    }
+
+    const saved = await desktopApi.game.save(toSaveInput(currentGame))
+    setReviewGameId(saved.id)
+    await refreshLibrary(search)
+  }
+
+  const openLibraryGame = async (gameId: string) => {
+    const loaded = await desktopApi.library.get(gameId)
+    if (!loaded) {
+      return
+    }
+
+    setAnalysisGame(loaded.game)
+    setAnalysisPly(0)
+    setReviewGameId(gameId)
+    setReview(loaded.review)
+    setSelectedReviewPly(loaded.review?.reviewedMoves[0]?.ply ?? null)
+  }
+
+  const analyzeCurrentPosition = async () => {
+    const currentAnalysisPosition = analysisPositions[analysisPly] ?? null
+    if (!currentAnalysisPosition || !settings) {
+      return
+    }
+
+    setBusy('analysis')
+    try {
+      const result = await desktopApi.engine.analyzePosition({
+        fen: currentAnalysisPosition.fen,
+        depth: settings.engineDepth,
+        moveTimeMs: settings.engineMoveTimeMs
+      })
+      setAnalysis(result)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Analysis failed')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const generateReview = async () => {
+    if (!reviewGameId) {
+      return
+    }
+
+    setBusy('review')
+    try {
+      const generated = await desktopApi.review.generate({
+        gameId: reviewGameId,
+        preset: 'STANDARD'
+      })
+      setReview(generated)
+      setSelectedReviewPly(generated.reviewedMoves[0]?.ply ?? null)
+      setGameSummary(null)
+      setMoveExplanation(null)
+      setOpeningExplanation(null)
+      await refreshLibrary(search)
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : 'Review generation failed'
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const explainMove = async () => {
+    if (!review || !selectedReviewPly) {
+      return
+    }
+
+    setBusy('coach')
+    try {
+      const explanation = await desktopApi.coach.explainMove({
+        reviewId: review.id,
+        ply: selectedReviewPly,
+        skillLevel
+      })
+      setMoveExplanation(explanation)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const summarizeReview = async () => {
+    if (!review) {
+      return
+    }
+
+    setBusy('coach-summary')
+    try {
+      const summary = await desktopApi.coach.summarizeGame({
+        reviewId: review.id,
+        skillLevel
+      })
+      const opening = await desktopApi.coach.explainOpening({
+        reviewId: review.id,
+        skillLevel
+      })
+      setGameSummary(summary)
+      setOpeningExplanation(opening)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const askFollowUp = async () => {
+    if (!review || !selectedReviewPly || !followUpQuestion.trim()) {
+      return
+    }
+
+    const answer = await desktopApi.coach.answerFollowUp({
+      reviewId: review.id,
+      ply: selectedReviewPly,
+      skillLevel,
+      question: followUpQuestion
+    })
+    setFollowUpAnswer(answer.answer)
+  }
+
+  const importPgnFiles = async () => {
+    const result = await desktopApi.io.importPgnFiles()
+    setImportReport(result)
+    await refreshLibrary(search)
+  }
+
+  const importFen = async () => {
+    const result = await desktopApi.io.importFen(fenInput, 'ANALYSIS')
+    const game = await desktopApi.game.load({
+      fen: result.fen,
+      mode: 'ANALYSIS',
+      source: 'IMPORTED_FEN'
+    })
+    setCurrentGame(game)
+    setActiveView('play')
+  }
+
+  const saveSettings = async () => {
+    if (!settings) {
+      return
+    }
+
+    const next = await desktopApi.settings.update(settings)
+    setSettings(next)
+    setCoachStatus(await desktopApi.coach.status())
+  }
+
+  return (
+    <main className="shell">
+      <section className="topbar panel">
+        <div>
+          <p className="eyebrow">Offline Desktop Chess Coach</p>
+          <h1>Play, analyze, review, and coach locally.</h1>
+        </div>
+        <div className="topbar-meta">
+          <span className="status-pill">IPC {ping?.message ?? '...'}</span>
+          <span
+            className={
+              coachStatus?.available
+                ? 'status-pill success'
+                : 'status-pill warn'
+            }
+          >
+            Coach {coachStatus?.available ? 'online' : 'offline'}
+          </span>
+        </div>
+      </section>
+
+      <nav className="tabbar">
+        {tabs.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            className={activeView === tab ? 'chip chip-active' : 'chip'}
+            onClick={() => setActiveView(tab)}
+          >
+            {tab}
+          </button>
+        ))}
+      </nav>
+
+      {activeView === 'play' ? (
+        <PlayRoute
+          currentGame={currentGame}
+          currentMode={currentMode}
+          userColor={userColor}
+          modeOptions={modeOptions}
+          selectedSquare={selectedSquare}
+          dragSquare={dragSquare}
+          fenInput={fenInput}
+          onSetCurrentMode={setCurrentMode}
+          onSetUserColor={setUserColor}
+          onSetFenInput={setFenInput}
+          onSetDragSquare={setDragSquare}
+          onSetSelectedSquare={setSelectedSquare}
+          onStartGame={startGame}
+          onHandleSquareClick={handleSquareClick}
+          onFlip={async () => {
+            if (currentGame) {
+              setCurrentGame(await desktopApi.game.flip(currentGame.id))
+            }
+          }}
+          onUndo={async () => {
+            if (currentGame) {
+              setCurrentGame(await desktopApi.game.undo(currentGame.id))
+            }
+          }}
+          onResign={async () => {
+            if (currentGame) {
+              setCurrentGame(await desktopApi.game.resign(currentGame.id))
+            }
+          }}
+          onOfferDraw={async () => {
+            if (currentGame) {
+              setCurrentGame(await desktopApi.game.offerDraw(currentGame.id))
+            }
+          }}
+          onManualSaveGame={manualSaveGame}
+          onExportGame={async () => {
+            if (currentGame) {
+              await desktopApi.io.exportGameToPgn(currentGame.id)
+            }
+          }}
+          onExportFenToBox={async () => {
+            if (currentGame) {
+              setFenInput(
+                await desktopApi.io.exportPositionToFen(currentGame.id)
+              )
+            }
+          }}
+          onImportFen={importFen}
+        />
+      ) : null}
+
+      {activeView === 'library' ? (
+        <LibraryRoute
+          library={library}
+          search={search}
+          importReport={importReport}
+          onSetSearch={setSearch}
+          onImportPgnFiles={importPgnFiles}
+          onRefreshLibrary={() => refreshLibrary(search)}
+          onOpenAnalysis={async (gameId) => {
+            await openLibraryGame(gameId)
+            setActiveView('analysis')
+          }}
+          onOpenReview={async (gameId) => {
+            await openLibraryGame(gameId)
+            setActiveView('review')
+          }}
+          onExport={(gameId) => desktopApi.io.exportGameToPgn(gameId)}
+        />
+      ) : null}
+
+      {activeView === 'analysis' ? (
+        <AnalysisRoute
+          library={library}
+          analysisGame={analysisGame}
+          analysisPositions={analysisPositions}
+          analysisPly={analysisPly}
+          analysis={analysis}
+          onOpenLibraryGame={openLibraryGame}
+          onSetAnalysisPly={setAnalysisPly}
+          onAnalyzeCurrentPosition={analyzeCurrentPosition}
+        />
+      ) : null}
+
+      {activeView === 'review' ? (
+        <ReviewRoute
+          library={library}
+          reviewGameId={reviewGameId}
+          review={review}
+          selectedReviewPly={selectedReviewPly}
+          skillLevels={skillLevels}
+          skillLevel={skillLevel}
+          moveExplanation={moveExplanation}
+          gameSummary={gameSummary}
+          openingExplanation={openingExplanation}
+          followUpQuestion={followUpQuestion}
+          followUpAnswer={followUpAnswer}
+          onSetReviewGameId={setReviewGameId}
+          onSetSelectedReviewPly={setSelectedReviewPly}
+          onSetSkillLevel={setSkillLevel}
+          onSetFollowUpQuestion={setFollowUpQuestion}
+          onGenerateReview={generateReview}
+          onExplainMove={explainMove}
+          onSummarizeReview={summarizeReview}
+          onAskFollowUp={askFollowUp}
+        />
+      ) : null}
+
+      {activeView === 'settings' ? (
+        <SettingsRoute
+          settings={settings}
+          coachStatus={coachStatus}
+          themeOptions={themeOptions}
+          onSetSettings={setSettings}
+          onSaveSettings={saveSettings}
+        />
+      ) : null}
+
+      {promotionMove ? (
+        <section className="promotion-modal panel">
+          <h2>Choose promotion</h2>
+          <div className="field-row">
+            {(['q', 'r', 'b', 'n'] as const).map((promotion) => (
+              <button
+                key={promotion}
+                type="button"
+                className="chip chip-active"
+                onClick={() => {
+                  void submitMove(
+                    promotionMove.from,
+                    promotionMove.to,
+                    promotion
+                  )
+                  setPromotionMove(null)
+                }}
+              >
+                {promotion.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {busy ? <div className="busy-banner">Working: {busy}</div> : null}
+      {error ? <section className="panel error">{error}</section> : null}
+      <div className="tick-hidden">{tick}</div>
+    </main>
+  )
+}

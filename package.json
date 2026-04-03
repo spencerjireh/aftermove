@@ -1,0 +1,48 @@
+{
+  "name": "chess-coach-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline Electron desktop chess coach app",
+  "author": "OpenCode",
+  "main": "out/main/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "tsc --noEmit && electron-vite build",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "preview": "electron-vite preview",
+    "test": "vitest run",
+    "test:e2e": "npx playwright install chromium && npm run build && playwright test",
+    "package:dir": "npm run build && electron-builder --dir"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.8.0",
+    "chess.js": "^1.4.0",
+    "pgn-parser": "^2.2.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "stockfish": "^18.0.7",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.37.0",
+    "@playwright/test": "^1.59.1",
+    "@types/node": "^24.7.2",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@vitejs/plugin-react": "^5.0.4",
+    "electron": "^37.4.0",
+    "electron-builder": "^26.8.1",
+    "electron-vite": "^4.0.0",
+    "eslint": "^9.37.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "globals": "^16.4.0",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.1",
+    "vite": "^7.1.7",
+    "vitest": "^4.1.2"
+  }
+}
