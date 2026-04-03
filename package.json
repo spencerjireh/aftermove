@@ -5,6 +5,7 @@
   "productName": "Aftermove",
   "description": "Aftermove is an offline desktop chess coach for play, analysis, and review",
   "author": "OpenCode",
+  "license": "MIT",
   "main": "out/main/index.js",
   "type": "module",
   "scripts": {

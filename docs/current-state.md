@@ -4,7 +4,7 @@
 
 This document is the maintainer-facing source of truth for the current implementation status.
 
-- `implementation-backlog.md` remains the original roadmap and planning artifact.
+- `docs/implementation-backlog.md` remains the original roadmap and planning artifact.
 - This file describes what is currently implemented, what is partial, and what still blocks a credible v1.
 
 ## Current Status Summary
@@ -22,17 +22,17 @@ The main gap is not the absence of core features. The main gap is that several l
 
 ## Phase Status
 
-| Phase | Status | Notes |
-| --- | --- | --- |
-| 0. Repo bootstrap and runtime skeleton | Complete | Electron shell, preload bridge, IPC baseline, logger, and settings persistence exist. |
-| 1. Chess core and playable board | Complete | Local PvP play works with legal moves, promotion, move history, clocks, and game-end handling. |
-| 2. Engine integration and PvC / CvC | Mostly complete | Stockfish integration, position analysis, PvC, and CvC exist, but engine hardening and coverage are still light. |
-| 3. Persistence and game library | Partial | SQLite persistence works, but library UX is still baseline-only and does not expose the available filter surface well. |
-| 4. Import/export and external PGN ingestion | Partial | PGN import/export and FEN validation exist, but import job persistence and richer duplicate/export flows are missing. |
-| 5. Analysis board and engine analysis UI | Partial | Analysis route, eval, PV, and move stepping exist, but controls for cancel/progress/depth tuning are limited. |
-| 6. Post-game review pipeline | Partial | Structured review generation and persistence exist, but opening detection and richer review facts are still missing. |
-| 7. Local LLM coach integration | Partial | Coach runtime integration works with offline fallback, but response validation and runtime/model checks are minimal. |
-| 8. Hardening and v1 polish | Partial | There is baseline testing and packaging config, but real end-to-end validation and long-run UX hardening remain incomplete. |
+| Phase                                       | Status          | Notes                                                                                                                       |
+| ------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 0. Repo bootstrap and runtime skeleton      | Complete        | Electron shell, preload bridge, IPC baseline, logger, and settings persistence exist.                                       |
+| 1. Chess core and playable board            | Complete        | Local PvP play works with legal moves, promotion, move history, clocks, and game-end handling.                              |
+| 2. Engine integration and PvC / CvC         | Mostly complete | Stockfish integration, position analysis, PvC, and CvC exist, but engine hardening and coverage are still light.            |
+| 3. Persistence and game library             | Partial         | SQLite persistence works, but library UX is still baseline-only and does not expose the available filter surface well.      |
+| 4. Import/export and external PGN ingestion | Partial         | PGN import/export and FEN validation exist, but import job persistence and richer duplicate/export flows are missing.       |
+| 5. Analysis board and engine analysis UI    | Partial         | Analysis route, eval, PV, and move stepping exist, but controls for cancel/progress/depth tuning are limited.               |
+| 6. Post-game review pipeline                | Partial         | Structured review generation and persistence exist, but opening detection and richer review facts are still missing.        |
+| 7. Local LLM coach integration              | Partial         | Coach runtime integration works with offline fallback, but response validation and runtime/model checks are minimal.        |
+| 8. Hardening and v1 polish                  | Partial         | There is baseline testing and packaging config, but real end-to-end validation and long-run UX hardening remain incomplete. |
 
 ## Phase Details
 
@@ -207,6 +207,6 @@ These should not be described as finished, but they are secondary to the blocker
 
 ## Documentation Guidance
 
-- Keep `implementation-backlog.md` as the original roadmap and planning context.
+- Keep `docs/implementation-backlog.md` as the original roadmap and planning context.
 - Treat this file as the current maintainer-facing source of truth.
 - When implementation status changes materially, update this file first rather than editing historical phase labels in the old backlog.
